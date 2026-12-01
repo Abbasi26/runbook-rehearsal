@@ -14,7 +14,6 @@ RunbookRehearsal checks written procedures. It does not run them, and it stays t
 - A content root (`--root`) that refuses file and script paths outside a directory and does not follow symlinks out of it.
 - Third-party check plugins via entry points.
 - IPv6 host targets and authenticated HTTP (header from an environment variable, never from the YAML).
-- A placeholder check: flag `example.org`, `(replace)`, and `555` numbers left over from `rehearse init`.
 - A LDAP integration test against a local directory container in CI.
 - Windows PowerShell 5.1 parser fallback when `pwsh` is missing.
 

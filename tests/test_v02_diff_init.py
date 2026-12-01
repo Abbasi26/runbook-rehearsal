@@ -9,8 +9,13 @@ from pathlib import Path
 
 import pytest
 
+from rehearse.checks.placeholders import PlaceholderCheck
 from rehearse.cli import main
+from rehearse.config import Config
 from rehearse.diff import DiffError, diff_reports, load_report, render_diff_markdown, render_diff_text
+from rehearse.engine import check_paths
+from rehearse.models import Contact
+from rehearse.report import render_html, render_json, render_markdown
 from rehearse.runbook_load import load_runbook
 from rehearse.scaffold import ScaffoldError, render_scaffold, ScaffoldOwner
 
@@ -206,6 +211,52 @@ def test_init_writes_a_valid_runbook(tmp_path, capsys):
     assert "exists" in capsys.readouterr().err
     assert main(["init", "restore-erp", "--output", str(target), "--force", "--severity", "low"]) == 0
     assert load_runbook(target).review.interval_days == 180
+
+
+def test_init_skeleton_reports_four_located_placeholders(tmp_path, capsys):
+    target = tmp_path / "runbook.yaml"
+    assert main(["init", "sample-runbook", "--output", str(target)]) == 0
+    assert main(["validate", str(target)]) == 0
+    report = check_paths(
+        [target],
+        Config(mode="offline", clock_today=date(2026, 12, 1)),
+        checks=[PlaceholderCheck()],
+    )
+    findings = report.results[0].findings
+    assert len(findings) == 4
+    assert all(item.status == "warn" for item in findings)
+    assert report.results[0].score.value == 50.0
+    assert {item.evidence["fieldPath"] for item in findings} == {
+        "owner.email",
+        "contacts[0].name",
+        "contacts[0].email",
+        "contacts[0].phone",
+    }
+    payload = json.loads(render_json(report))
+    assert payload["runbooks"][0]["findings"][0]["evidence"]["fieldPath"]
+    assert "contacts[0].email" in render_markdown(report)
+    assert "contacts[0].email" in render_html(report)
+
+
+def test_init_from_clean_contacts_has_no_placeholder_warning(tmp_path):
+    source = tmp_path / "source.yaml"
+    source.write_text(
+        render_scaffold(
+            "source-runbook",
+            owner=ScaffoldOwner("Operations", "duty@service.example", None),
+            contacts=[Contact("Duty contact", "Incident lead", "duty@service.example", None, 1)],
+            today=date(2026, 12, 1),
+        ).replace("  team: operations\n", ""),
+        encoding="utf-8",
+    )
+    target = tmp_path / "copied.yaml"
+    assert main(["init", "copied-runbook", "--from", str(source), "--output", str(target)]) == 0
+    assert main(["validate", str(target)]) == 0
+    report = check_paths([target], Config(mode="offline"), checks=[PlaceholderCheck()])
+    findings = report.results[0].findings
+    assert len(findings) == 1
+    assert findings[0].status == "pass"
+    assert report.results[0].score.value == 100.0
 
 
 def test_init_rejects_bad_ids_and_prints_to_stdout(capsys):

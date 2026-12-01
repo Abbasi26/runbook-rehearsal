@@ -1,6 +1,7 @@
 """Check behaviour that does not depend on the demo fixtures."""
 
 import json
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
@@ -13,12 +14,13 @@ from rehearse.checks.files import FileCheck
 from rehearse.checks.scripts import ScriptCheck
 from rehearse.checks.freshness import FreshnessCheck
 from rehearse.checks.groups import GroupCheck
+from rehearse.checks.placeholders import PlaceholderCheck
 from rehearse.checks.reachability import ReachabilityCheck
 from rehearse.cli import main
 from rehearse.config import Config, ConfigError, FixtureBook, load_config
 from rehearse.directory import NoneDirectory, StubDirectory, build_directory
 from rehearse.engine import Clock
-from rehearse.models import Asset, Precondition, Step
+from rehearse.models import Asset, Contact, Owner, Precondition, Step
 from tests.conftest import make_runbook
 
 TODAY = date(2026, 10, 21)
@@ -460,12 +462,10 @@ def test_phone_requires_ascii_digits():
         assert normalize_phone(value) is None
 
 
-def test_placeholder_check_flags_init_leftovers(tmp_path: Path):
-    from rehearse.checks.placeholders import PlaceholderCheck
-    from rehearse.models import Contact
-
+def test_placeholder_check_flags_init_leftovers_with_field_paths(tmp_path: Path):
     book = make_runbook(
         tmp_path / "skeleton.yaml",
+        owner=Owner("Operations (replace)", "operations@example.org", "operations"),
         contacts=[
             Contact("Incident commander (replace)", "Commander", "commander@example.org", "+1-555-010-0000", 1),
         ],
@@ -481,13 +481,112 @@ def test_placeholder_check_flags_init_leftovers(tmp_path: Path):
     assert "(replace)" in messages
     assert "example.org" in messages
     assert any("phone" in item.message for item in commander)
-    assert any(item.target == "status-page" and item.status == "warn" for item in findings)
+    assert {item.evidence["fieldPath"] for item in commander} == {
+        "contacts[0].name",
+        "contacts[0].email",
+        "contacts[0].phone",
+    }
+    asset = next(item for item in findings if item.target == "status-page")
+    assert asset.status == "warn"
+    assert asset.evidence["fieldPath"] == "steps[0].assets[0].target"
+    assert asset.evidence["fieldPath"] in asset.message
+    owner_paths = {item.evidence["fieldPath"] for item in findings if item.target == "Operations (replace)"}
+    assert owner_paths == {"owner.name", "owner.email"}
+
+
+@pytest.mark.parametrize(
+    ("subject", "field", "value", "field_path"),
+    [
+        ("contact", "name", "TODO", "contacts[0].name"),
+        ("contact", "role", "TODO: assign duty", "contacts[0].role"),
+        ("contact", "email", "duty@example.com", "contacts[0].email"),
+        ("contact", "phone", "TODO", "contacts[0].phone"),
+        ("owner", "name", "TODO", "owner.name"),
+        ("owner", "email", "duty@SUB.EXAMPLE.COM", "owner.email"),
+        ("owner", "team", "TODO", "owner.team"),
+    ],
+)
+def test_placeholder_check_covers_contact_and_owner_fields(
+    tmp_path: Path,
+    subject: str,
+    field: str,
+    value: str,
+    field_path: str,
+):
+    contact = Contact("Duty contact", "Incident lead", "duty@service.example", None, 1)
+    owner = Owner("Operations", "operations@service.example", None)
+    if subject == "contact":
+        contact = replace(contact, **{field: value})
+    else:
+        owner = replace(owner, **{field: value})
+    book = make_runbook(tmp_path / "field.yaml", owner=owner, contacts=[contact])
+
+    findings = PlaceholderCheck().run(book, _ctx(tmp_path))
+
+    assert len(findings) == 1
+    assert findings[0].status == "warn"
+    assert findings[0].dimension == "completeness"
+    assert findings[0].evidence["fieldPath"] == field_path
+    assert field_path in findings[0].message
+
+
+@pytest.mark.parametrize("marker", ["todo", "ToDo", "TODO: assign duty"])
+def test_placeholder_check_matches_todo_as_a_word(tmp_path: Path, marker: str):
+    book = make_runbook(tmp_path / "todo.yaml", owner=Owner(marker, "operations@service.example"))
+    assert PlaceholderCheck().run(book, _ctx(tmp_path))[0].status == "warn"
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["Todora", "methodology", "example.com", "duty@notexample.com", "duty@example.com.example"],
+)
+def test_placeholder_check_avoids_similar_values(tmp_path: Path, value: str):
+    book = make_runbook(
+        tmp_path / "similar.yaml",
+        owner=Owner(
+            value,
+            value if "@" in value or value == "example.com" else "operations@service.example",
+        ),
+    )
+    findings = PlaceholderCheck().run(book, _ctx(tmp_path))
+    assert len(findings) == 1
+    assert findings[0].status == "pass"
+
+
+def test_new_markers_do_not_apply_to_assets_or_free_text(tmp_path: Path):
+    book = make_runbook(
+        tmp_path / "scope.yaml",
+        title="TODO exercise",
+        summary="See example.com during the exercise.",
+        steps=[_step_with_assets([Asset("reference", "url", "https://example.com/TODO")])],
+    )
+    findings = PlaceholderCheck().run(book, _ctx(tmp_path))
+    assert len(findings) == 1
+    assert findings[0].status == "pass"
+
+
+def test_placeholder_paths_distinguish_duplicate_contacts_and_assets(tmp_path: Path):
+    contacts = [
+        Contact("Duty contact", "TODO", "first@service.example", None, 1),
+        Contact("Duty contact", "Incident lead", "TODO duty@example.com", None, 2),
+    ]
+    steps = [
+        _step_with_assets([Asset("reference", "url", "https://first.example.org")]),
+        _step_with_assets([Asset("reference", "url", "https://second.example.org")]),
+    ]
+    book = make_runbook(tmp_path / "paths.yaml", contacts=contacts, steps=steps)
+    findings = PlaceholderCheck().run(book, _ctx(tmp_path))
+    paths = [item.evidence["fieldPath"] for item in findings]
+    assert paths.count("contacts[1].email") == 2
+    assert set(paths) == {
+        "contacts[0].role",
+        "contacts[1].email",
+        "steps[0].assets[0].target",
+        "steps[1].assets[0].target",
+    }
 
 
 def test_placeholder_check_passes_on_real_values(tmp_path: Path):
-    from rehearse.checks.placeholders import PlaceholderCheck
-    from rehearse.models import Contact
-
     book = make_runbook(
         tmp_path / "real.yaml",
         contacts=[
