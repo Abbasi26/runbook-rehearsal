@@ -8,11 +8,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from rehearse.checks.base import Check
+from rehearse.checks.placeholders import PlaceholderCheck
 from rehearse.config import Config
 from rehearse.engine import Clock, check_paths
 from rehearse.models import make_finding
 from rehearse.report import render_html, render_json, render_markdown, render_text, write_reports
 from rehearse.runbook_load import discover_runbooks
+from rehearse.scaffold import render_scaffold
 from rehearse.scoring import WEIGHTS, score_findings
 
 
@@ -51,6 +53,33 @@ def test_score_weights_and_redistribution():
     assert only.dimensions[0].effective_weight == 100.0
 
     assert score_findings([_finding("freshness", "skip")]).value is None
+
+
+def test_placeholder_warnings_keep_score_and_report_contract(tmp_path: Path):
+    path = tmp_path / "runbook.yaml"
+    path.write_text(render_scaffold("sample-runbook", today=date(2026, 10, 21)), encoding="utf-8")
+    report = check_paths(
+        [path],
+        Config(mode="offline", clock_today=date(2026, 10, 21)),
+        checks=[PlaceholderCheck()],
+    )
+    findings = report.results[0].findings
+
+    assert score_findings(findings).value == 50.0
+    assert score_findings([findings[0], _finding("completeness", "pass")]).value == 75.0
+
+    markdown = render_markdown(report)
+    html = render_html(report)
+    payload = json.loads(render_json(report))
+    finding = payload["runbooks"][0]["findings"][0]
+    assert findings[0].evidence["field"] in markdown
+    assert findings[0].evidence["field"] in html
+    assert finding["check"] == "placeholders"
+    assert finding["status"] == "warn"
+    assert finding["evidence"] == {
+        "field": findings[0].evidence["field"],
+        "pattern": findings[0].evidence["pattern"],
+    }
 
 
 def test_live_mode_ignores_pinned_clock(tmp_path: Path, monkeypatch):

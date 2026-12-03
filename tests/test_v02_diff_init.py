@@ -10,7 +10,12 @@ from pathlib import Path
 import pytest
 
 from rehearse.cli import main
+from rehearse.checks import default_checks
+from rehearse.checks.base import CheckContext
+from rehearse.config import Config
 from rehearse.diff import DiffError, diff_reports, load_report, render_diff_markdown, render_diff_text
+from rehearse.directory import build_directory
+from rehearse.engine import Clock
 from rehearse.runbook_load import load_runbook
 from rehearse.scaffold import ScaffoldError, render_scaffold, ScaffoldOwner
 
@@ -206,6 +211,35 @@ def test_init_writes_a_valid_runbook(tmp_path, capsys):
     assert "exists" in capsys.readouterr().err
     assert main(["init", "restore-erp", "--output", str(target), "--force", "--severity", "low"]) == 0
     assert load_runbook(target).review.interval_days == 180
+
+
+def test_init_scaffold_reports_only_data_placeholders(tmp_path):
+    target = tmp_path / "runbook.yaml"
+    target.write_text(render_scaffold("sample-runbook", today=date(2026, 10, 21)), encoding="utf-8")
+    runbook = load_runbook(target)
+    config = Config(mode="offline")
+    ctx = CheckContext(config, Clock(date(2026, 10, 21)), None, build_directory(config))
+
+    check = next(item for item in default_checks() if item.name == "placeholders")
+    findings = check.run(runbook, ctx)
+
+    assert [item.evidence["field"] for item in findings] == [
+        "contacts[0].name",
+        "contacts[0].email",
+        "contacts[0].phone",
+        "owner.email",
+    ]
+
+    cleaned = target.read_text(encoding="utf-8")
+    cleaned = cleaned.replace("operations@example.org", "owner@service.example")
+    cleaned = cleaned.replace("Incident commander (replace)", "Incident commander")
+    cleaned = cleaned.replace("commander@example.org", "commander@service.example")
+    cleaned = cleaned.replace("+1-555-010-0000", "+1-555-014-0000")
+    target.write_text(cleaned, encoding="utf-8")
+
+    clean_findings = check.run(load_runbook(target), ctx)
+    assert len(clean_findings) == 1
+    assert clean_findings[0].status == "pass"
 
 
 def test_init_rejects_bad_ids_and_prints_to_stdout(capsys):

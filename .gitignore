@@ -11,3 +11,5 @@ rehearse-tabletop-out/
 htmlcov/
 *.pyc
 .tmp/
+test-results/
+playwright-report/
