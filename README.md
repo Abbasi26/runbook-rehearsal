@@ -34,7 +34,7 @@ Harbor and Pine is a fictional library cooperative. Its finance-share procedure 
 
 `rehearse demo` loads that procedure, plus a maintained Linux procedure and an overdue backup-catalog procedure, and prints the rot. The demo is offline. The hostnames are under `.example`, the addresses are the documentation range `203.0.113.0/24`, and the directory is a stub list in the config file. Nothing is probed and nothing is executed.
 
-On a machine without `pwsh` the demo prints:
+On a machine without an available PowerShell parser the demo prints:
 
 ```text
 Runbook                 Score  Band        Pass  Warn  Fail  Skip
@@ -154,7 +154,7 @@ All of them are non-destructive. v0.1 has no apply command and no remediation fl
 | Contacts | Checks email shape and, when a phone is present, a leading `+` and 8 to 15 digits. Spaces, dots, dashes, and parentheses are allowed. |
 | DNS / TCP / HTTP | Resolves the host, connects to the TCP port if one is set, and requests the URL. |
 | Files and links | Checks local paths relative to the runbook. With `root` or `--root`, rejects resolved paths outside that directory. Scans one level of Markdown and `href` links inside those files. |
-| Script syntax | `python` via `compile()`, `bash` via `bash -n`, PowerShell via `pwsh` and `Parser.ParseFile`. |
+| Script syntax | `python` via `compile()`, `bash` via `bash -n`, PowerShell via `pwsh` and `Parser.ParseFile`, with a Windows PowerShell 5.1 fallback on Windows. |
 | Groups | Looks up a group only when a directory provider is configured. |
 | Completeness | A high or critical procedure needs a precondition. Each step needs an owner. |
 | Placeholders | Flags `(replace)`, reserved example domains, `TODO` contact values, and `555-010` values left by `rehearse init`; reports the affected field path. |
@@ -179,6 +179,8 @@ Directory providers:
 An asset marked `entra` is not queried through LDAP, and an asset marked `active_directory` is not queried through Graph. v0.1 tests the LDAP and Graph code with stand-in connections and HTTP responses. It has not been run against a production directory.
 
 Script checks parse. They do not run the script. `bash -n` and `Parser.ParseFile` are syntax only, and `compile()` does not execute the code object.
+
+On Windows without `pwsh`, PowerShell script checks use `powershell` from `PATH` and the same parser helper. For example, `rehearse check examples/demo/runbooks --config examples/demo/rehearse.yaml` checks the demo scripts offline without installing PowerShell 7. `pwsh` takes precedence when available; if neither interpreter is available, the check remains a warning.
 
 ### Score
 
@@ -271,7 +273,6 @@ Not yet implemented:
 - Third-party check plugins via entry points. The check classes in `rehearse.checks` are the extension point inside the tree.
 - Authenticated HTTP.
 - A CI job that runs LDAP against a local directory container. The client is covered with a stand-in connection.
-- A Windows PowerShell 5.1 parser fallback when `pwsh` 7 is unavailable.
 - Phone delivery checks and mailbox checks. Format is as far as v0.1 goes.
 
 ## How this differs from existing tools

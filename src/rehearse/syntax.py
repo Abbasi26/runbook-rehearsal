@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import shutil
 import subprocess
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -107,10 +108,14 @@ def _check_javascript(path: Path) -> ScriptResult:
 
 def _check_powershell(path: Path) -> ScriptResult:
     pwsh = shutil.which("pwsh")
+    parser_name = "pwsh"
+    if not pwsh and sys.platform == "win32":
+        pwsh = shutil.which("powershell")
+        parser_name = "Windows PowerShell"
     if not pwsh:
         return ScriptResult(
             "warn",
-            "pwsh is not on PATH; PowerShell syntax was not checked "
+            "pwsh or Windows PowerShell is not available on PATH; PowerShell syntax was not checked "
             "with Parser.ParseFile",
         )
     helper = powershell_helper()
@@ -127,11 +132,11 @@ def _check_powershell(path: Path) -> ScriptResult:
             check=False,
         )
     except subprocess.TimeoutExpired:
-        return ScriptResult("fail", "pwsh Parser.ParseFile timed out")
+        return ScriptResult("fail", f"{parser_name} Parser.ParseFile timed out")
     stdout = (completed.stdout or "").strip()
     if not stdout:
         stderr = (completed.stderr or "").strip().splitlines()
-        detail = stderr[0] if stderr else f"pwsh exited {completed.returncode}"
+        detail = stderr[0] if stderr else f"{parser_name} exited {completed.returncode}"
         return ScriptResult("fail", f"PowerShell parser produced no result: {detail}", [detail])
     try:
         payload = json.loads(stdout)
