@@ -14,13 +14,12 @@ RunbookRehearsal checks written procedures. It does not run them, and it stays t
 - A content root (`--root`) that refuses file and script paths outside a directory and does not follow symlinks out of it.
 - Third-party check plugins via entry points.
 - IPv6 host targets and authenticated HTTP (header from an environment variable, never from the YAML).
-- A placeholder check: flag `example.org`, `(replace)`, and `555` numbers left over from `rehearse init`.
 - A LDAP integration test against a local directory container in CI.
 - Windows PowerShell 5.1 parser fallback when `pwsh` is missing.
 
 ## Good first issues
 
-    1. ~~**Placeholder check**~~ — done in 0.2.1. `rehearse check` now flags `(replace)`, `example.org`, and `555-010` leftovers from `rehearse init` as a `placeholders` finding.
+1. ~~**Placeholder check**~~ — implemented. `rehearse check` flags narrow, documented skeleton leftovers as `placeholders` findings with logical field paths.
 2. **`rehearse diff --only-failures`**: hide the score table and print only new failures.
 3. **`init --from` an existing runbook**: copy contacts and owner from another file.
 4. **Markdown diff in the HTML report**: show the `diff.md` content as a section when `--baseline` is set.

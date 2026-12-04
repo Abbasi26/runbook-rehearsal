@@ -117,7 +117,7 @@ rehearse init restore-erp --title "Restore the ERP database" --output runbooks/r
 rehearse check runbooks/restore-erp.yaml --offline
 ```
 
-`init` writes a skeleton that already passes `validate`: an owner, a contact, a precondition, two steps, and commented examples for each asset kind. Replace the placeholders. `--output -` prints it instead, and `--force` overwrites.
+`init` writes a skeleton that already passes `validate`: an owner, a contact, a precondition, two steps, and commented examples for each asset kind. Replace the placeholders. The offline check reports any remaining sample values with their logical field paths in HTML, Markdown, and JSON. `--output -` prints the skeleton instead, and `--force` overwrites.
 
 To reuse owner and contacts from an existing runbook:
 
@@ -157,7 +157,7 @@ All of them are non-destructive. v0.1 has no apply command and no remediation fl
 | Script syntax | `python` via `compile()`, `bash` via `bash -n`, PowerShell via `pwsh` and `Parser.ParseFile`. |
 | Groups | Looks up a group only when a directory provider is configured. |
 | Completeness | A high or critical procedure needs a precondition. Each step needs an owner. |
-| Placeholders | Flags `(replace)`, `example.org`, and `555-010` values left in a runbook by `rehearse init`. |
+| Placeholders | Flags `(replace)`, reserved example domains, `TODO` contact values, and `555-010` values left by `rehearse init`; reports the affected field path. |
 
 Skip findings are listed and left out of the score. A missing `pwsh` or `bash` is a warning, not a pass.
 

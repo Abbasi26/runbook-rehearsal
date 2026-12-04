@@ -1,6 +1,7 @@
 """Check behaviour that does not depend on the demo fixtures."""
 
 import json
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
@@ -499,6 +500,156 @@ def test_placeholder_check_passes_on_real_values(tmp_path: Path):
     assert len(findings) == 1
     assert findings[0].status == "pass"
     assert "placeholder" in findings[0].message
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        (field, value)
+        for field in (
+            "owner.name",
+            "owner.email",
+            "contacts[0].name",
+            "contacts[0].email",
+            "contacts[0].phone",
+            "steps[0].assets[0].target",
+        )
+        for value in (
+            "value.example.org",
+            "value.EXAMPLE.ORG",
+            "value.Example.Org",
+            "value.example.com",
+            "value.EXAMPLE.COM",
+            "value.Example.Com",
+        )
+    ]
+    + [
+        (field, value)
+        for field in (
+            "owner.name",
+            "owner.email",
+            "owner.team",
+            "contacts[0].name",
+            "contacts[0].role",
+            "contacts[0].email",
+            "contacts[0].phone",
+        )
+        for value in ("TODO", "todo", "ToDo", "TODO: complete")
+    ]
+    + [
+        (field, value)
+        for field in (
+            "owner.name",
+            "owner.email",
+            "owner.team",
+            "contacts[0].name",
+            "contacts[0].role",
+            "contacts[0].email",
+            "contacts[0].phone",
+            "steps[0].assets[0].target",
+        )
+        for value in ("(replace)", "(REPLACE)", "(Replace)")
+    ],
+)
+def test_placeholder_check_matches_supported_fields_case_insensitively(
+    tmp_path: Path,
+    field: str,
+    value: str,
+):
+    from rehearse.checks.placeholders import PlaceholderCheck
+
+    book = _runbook_with_field(tmp_path, field, value)
+    findings = PlaceholderCheck().run(book, _ctx(tmp_path))
+
+    assert len(findings) == 1
+    assert findings[0].status == "warn"
+    assert findings[0].evidence["field"] == field
+    assert field in findings[0].message
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("owner.name", "Todora"),
+        ("contacts[0].role", "todo_list"),
+        ("owner.team", "example.com"),
+        ("contacts[0].role", "example.org"),
+        ("owner.team", "555-010"),
+        ("contacts[0].role", "555-010"),
+        ("steps[0].assets[0].target", "TODO"),
+    ],
+)
+def test_placeholder_check_respects_field_and_token_boundaries(tmp_path: Path, field: str, value: str):
+    from rehearse.checks.placeholders import PlaceholderCheck
+
+    findings = PlaceholderCheck().run(_runbook_with_field(tmp_path, field, value), _ctx(tmp_path))
+
+    assert len(findings) == 1
+    assert findings[0].status == "pass"
+
+
+@pytest.mark.parametrize(
+    ("value", "expected_patterns"),
+    [
+        ("(replace) (REPLACE)", ["(replace)"]),
+        ("example.org EXAMPLE.ORG", ["example.org"]),
+        ("(replace) example.com", ["(replace)", "example.com"]),
+    ],
+)
+def test_placeholder_check_deduplicates_patterns_per_field(
+    tmp_path: Path,
+    value: str,
+    expected_patterns: list[str],
+):
+    from rehearse.checks.placeholders import PlaceholderCheck
+
+    findings = PlaceholderCheck().run(
+        _runbook_with_field(tmp_path, "owner.name", value),
+        _ctx(tmp_path),
+    )
+
+    assert [item.evidence["pattern"] for item in findings] == expected_patterns
+
+
+def test_placeholder_check_uses_indices_for_duplicate_targets(tmp_path: Path):
+    from rehearse.checks.placeholders import PlaceholderCheck
+    from rehearse.models import Asset, Contact, Owner
+
+    contact = Contact("Operator", "Commander", "operator@example.com", None, 1)
+    asset = Asset("reference", "url", "https://example.com/status")
+    book = make_runbook(
+        tmp_path / "duplicates.yaml",
+        owner=Owner("Owner", "owner@service.example", None),
+        contacts=[contact, contact],
+        steps=[_step_with_assets([asset]), _step_with_assets([asset])],
+    )
+
+    findings = PlaceholderCheck().run(book, _ctx(tmp_path))
+
+    assert [item.evidence["field"] for item in findings] == [
+        "contacts[0].email",
+        "contacts[1].email",
+        "steps[0].assets[0].target",
+        "steps[1].assets[0].target",
+    ]
+
+
+def _runbook_with_field(tmp_path: Path, field: str, value: str):
+    from rehearse.models import Asset, Contact, Owner
+
+    book = make_runbook(
+        tmp_path / "placeholder.yaml",
+        owner=Owner("Owner", "owner@service.example", "operations"),
+        contacts=[Contact("Operator", "Commander", "operator@service.example", "+1-555-014-0000", 1)],
+        steps=[_step_with_assets([Asset("reference", "url", "https://service.example/status")])],
+    )
+    if field.startswith("owner."):
+        return replace(book, owner=replace(book.owner, **{field.split(".")[1]: value}))
+    if field.startswith("contacts[0]."):
+        contact_field = field.split(".")[1]
+        return replace(book, contacts=[replace(book.contacts[0], **{contact_field: value})])
+    asset = replace(book.steps[0].assets[0], target=value)
+    return replace(book, steps=[replace(book.steps[0], assets=[asset])])
 
 
 def test_escalation_eligibility_uses_each_contacts_phone(tmp_path: Path):
