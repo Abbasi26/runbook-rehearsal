@@ -16,6 +16,12 @@ dependencies = [
   "jsonschema==4.26.0",
 ]
 
+[project.urls]
+Homepage = "https://github.com/Abbasi26/runbook-rehearsal"
+Documentation = "https://github.com/Abbasi26/runbook-rehearsal#readme"
+Issues = "https://github.com/Abbasi26/runbook-rehearsal/issues"
+Changelog = "https://github.com/Abbasi26/runbook-rehearsal/blob/main/CHANGELOG.md"
+
 [project.optional-dependencies]
 directory = ["ldap3==2.9.1"]
 dev = ["pytest==9.2.0"]
