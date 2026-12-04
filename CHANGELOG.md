@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- PowerShell script checks fall back to Windows PowerShell 5.1 on Windows when `pwsh` is missing. Both use the bundled parser helper without executing the target script; missing interpreters remain a warning.
 - `rehearse init --from <runbook.yaml>` copies owner and contacts from an existing runbook into the new skeleton. Missing or invalid source files produce a clear error and exit non-zero; nothing is written.
 - `rehearse check --root DIR` and config `root` optionally confine canonically resolved local file, evidence, link, and script paths. Outward traversal, absolute paths, and symlinks fail before protected scripts are read; reports state whether a root was active.
 - The existing `placeholders` check now also recognizes `example.com`, case-insensitive sample values, and `TODO` in owner and contact fields. Findings include logical field paths; the additional warnings can lower existing scores.

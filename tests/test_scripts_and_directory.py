@@ -1,8 +1,13 @@
 """Syntax checks never execute the script. Directory helpers stay local."""
 
+import subprocess
+import sys
 import urllib.parse
 from pathlib import Path
 
+import pytest
+
+from rehearse import syntax
 from rehearse.directory import (
     GraphDirectory,
     LdapDirectory,
@@ -53,7 +58,7 @@ def test_powershell_parser_or_honest_skip(tmp_path: Path):
         encoding="utf-8",
     )
     result = check_script(script, "powershell")
-    if shutil.which("pwsh"):
+    if shutil.which("pwsh") or (sys.platform == "win32" and shutil.which("powershell")):
         assert result.status == "pass"
         assert not marker.exists()
         broken = tmp_path / "broken.ps1"
@@ -65,6 +70,83 @@ def test_powershell_parser_or_honest_skip(tmp_path: Path):
         assert result.status == "warn"
         assert "pwsh" in result.message
         assert not marker.exists()
+
+
+@pytest.mark.parametrize(
+    "platform,available,expected,lookups",
+    [
+        ("linux", {"pwsh", "powershell"}, "pwsh", ["pwsh"]),
+        ("win32", {"pwsh", "powershell"}, "pwsh", ["pwsh"]),
+        ("win32", {"powershell"}, "powershell", ["pwsh", "powershell"]),
+        ("linux", {"powershell"}, None, ["pwsh"]),
+        ("win32", set(), None, ["pwsh", "powershell"]),
+    ],
+)
+def test_powershell_interpreter_selection(tmp_path, monkeypatch, platform, available, expected, lookups):
+    script = tmp_path / "note.ps1"
+    marker = tmp_path / "marker.txt"
+    script.write_text(f"Set-Content -LiteralPath '{marker}' -Value 'x'\n", encoding="utf-8")
+    searched = []
+    calls = []
+
+    def which(name):
+        searched.append(name)
+        return name if name in available else None
+
+    def run(command, **kwargs):
+        calls.append(command)
+        assert kwargs["timeout"] == 30
+        assert kwargs["check"] is False
+        return subprocess.CompletedProcess(command, 0, '{"ok":true,"errors":[]}', "")
+
+    monkeypatch.setattr(sys, "platform", platform)
+    monkeypatch.setattr(syntax.shutil, "which", which)
+    monkeypatch.setattr(syntax.subprocess, "run", run)
+
+    result = check_script(script, "powershell")
+
+    assert searched == lookups
+    assert not marker.exists()
+    if expected:
+        assert result.status == "pass"
+        assert "not executed" in result.message
+        assert calls == [[
+            expected, "-NoProfile", "-NonInteractive", "-File",
+            str(syntax.powershell_helper()), str(script),
+        ]]
+    else:
+        assert result.status == "warn"
+        assert "syntax was not checked" in result.message
+        assert calls == []
+
+
+@pytest.mark.parametrize("response", ["syntax-error", "timeout", "no-output"])
+def test_windows_powershell_fallback_failures(tmp_path, monkeypatch, response):
+    script = tmp_path / "broken.ps1"
+    script.write_text("if ($true) {\n", encoding="utf-8")
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(syntax.shutil, "which", lambda name: name if name == "powershell" else None)
+
+    def run(command, **kwargs):
+        assert command[0] == "powershell"
+        if response == "timeout":
+            raise subprocess.TimeoutExpired(command, kwargs["timeout"])
+        output = (
+            '{"ok":false,"errors":[{"line":1,"column":12,"message":"Missing closing brace"}]}'
+            if response == "syntax-error" else ""
+        )
+        return subprocess.CompletedProcess(command, 1, output, "")
+
+    monkeypatch.setattr(syntax.subprocess, "run", run)
+    result = check_script(script, "powershell")
+
+    assert result.status == "fail"
+    if response == "syntax-error":
+        assert result.details == ["1:12: Missing closing brace"]
+    elif response == "timeout":
+        assert result.message == "Windows PowerShell Parser.ParseFile timed out"
+    else:
+        assert result.details == ["Windows PowerShell exited 1"]
 
 
 def test_javascript_check_does_not_execute(tmp_path: Path):

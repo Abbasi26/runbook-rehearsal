@@ -15,7 +15,7 @@ RunbookRehearsal checks written procedures. It does not run them, and it stays t
 - Third-party check plugins via entry points.
 - IPv6 host targets and authenticated HTTP (header from an environment variable, never from the YAML).
 - A LDAP integration test against a local directory container in CI.
-- Windows PowerShell 5.1 parser fallback when `pwsh` is missing.
+- ~~Windows PowerShell 5.1 parser fallback when `pwsh` is missing~~ — implemented on Windows.
 
 ## Good first issues
 
