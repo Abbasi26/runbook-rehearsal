@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import json
-from collections import defaultdict
+from collections import Counter, defaultdict
+from itertools import zip_longest
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -120,16 +121,40 @@ def load_report(path: Path) -> dict:
     return data
 
 
-def _keyed_findings(runbook: dict) -> dict[tuple, dict]:
-    keyed: dict[tuple, dict] = {}
-    counter: dict[tuple, int] = defaultdict(int)
+def _grouped_findings(runbook: dict) -> dict[tuple[str, str], list[dict]]:
+    groups: dict[tuple[str, str], list[dict]] = defaultdict(list)
     for finding in runbook.get("findings") or []:
         check = str(finding.get("check") or "")
         target = "" if check in TARGETLESS_CHECKS else str(finding.get("target") or "")
-        base = (check, target)
-        keyed[(check, target, counter[base])] = finding
-        counter[base] += 1
-    return keyed
+        groups[check, target].append(finding)
+    return groups
+
+
+def _unmatched(findings: list[dict], matches: Counter) -> list[dict]:
+    remaining = []
+    for finding in findings:
+        status = finding.get("status")
+        if matches[status]:
+            matches[status] -= 1
+        else:
+            remaining.append(finding)
+    return remaining
+
+
+def _changed_findings(previous: dict, current: dict):
+    # Reordering repeated checks of the same target must not create artificial
+    # failures. Cancel unchanged statuses before pairing the remaining findings.
+    old = _grouped_findings(previous)
+    new = _grouped_findings(current)
+    for key in dict.fromkeys([*new, *old]):
+        prior, latest = old.get(key, []), new.get(key, [])
+        common = Counter(item.get("status") for item in prior) & Counter(
+            item.get("status") for item in latest
+        )
+        for before, after in zip_longest(
+            _unmatched(prior, common.copy()), _unmatched(latest, common)
+        ):
+            yield key[0], before, after
 
 
 def diff_reports(before: dict, after: dict) -> ReportDiff:
@@ -156,11 +181,7 @@ def diff_reports(before: dict, after: dict) -> ReportDiff:
         )
         if curr is None:
             continue
-        prev_findings = _keyed_findings(prev) if prev else {}
-        curr_findings = _keyed_findings(curr)
-        for key in list(curr_findings) + [item for item in prev_findings if item not in curr_findings]:
-            a = prev_findings.get(key)
-            b = curr_findings.get(key)
+        for check, a, b in _changed_findings(prev or {}, curr):
             status_a = a.get("status") if a else None
             status_b = b.get("status") if b else None
             if status_a == status_b:
@@ -168,7 +189,7 @@ def diff_reports(before: dict, after: dict) -> ReportDiff:
             source = b or a or {}
             change = FindingChange(
                 runbook_id=runbook_id,
-                check=key[0],
+                check=check,
                 target=str(source.get("target") or ""),
                 before=status_a,
                 after=status_b,
