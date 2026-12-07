@@ -157,7 +157,27 @@ def _changed_findings(previous: dict, current: dict):
             yield key[0], before, after
 
 
+
+def _validate_findings(report: dict, label: str) -> None:
+    for index, runbook in enumerate(report.get("runbooks") or [], start=1):
+        if not isinstance(runbook, dict):
+            raise DiffError(f"{label} report runbook {index}: expected an object")
+        findings = runbook.get("findings")
+        if findings is None:
+            continue
+        if not isinstance(findings, list):
+            raise DiffError(f"{label} report runbook {index}: findings must be a list")
+        for position, finding in enumerate(findings, start=1):
+            if not isinstance(finding, dict):
+                raise DiffError(f"{label} report runbook {index}, finding {position}: expected an object")
+            status = finding.get("status")
+            if status is not None and not isinstance(status, str):
+                raise DiffError(f"{label} report runbook {index}, finding {position}: status must be a string or null")
+
+
 def diff_reports(before: dict, after: dict) -> ReportDiff:
+    _validate_findings(before, "Before")
+    _validate_findings(after, "After")
     old = {str(item.get("id")): item for item in before.get("runbooks") or []}
     new = {str(item.get("id")): item for item in after.get("runbooks") or []}
     result = ReportDiff(

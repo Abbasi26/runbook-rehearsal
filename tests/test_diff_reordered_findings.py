@@ -1,6 +1,8 @@
 """Repeated references compare by state rather than their list position."""
 
-from rehearse.diff import diff_reports
+import pytest
+
+from rehearse.diff import DiffError, diff_reports
 
 
 def _report(statuses):
@@ -35,3 +37,9 @@ def test_reordered_pass_and_removed_failure_are_not_reclassified():
     diff = diff_reports(_report(["fail", "pass", "warn"]), _report(["warn", "pass"]))
     assert not diff.regressed
     assert [(change.before, change.after) for change in diff.fixed] == [("fail", None)]
+
+
+@pytest.mark.parametrize("bad_status", [[], {"value": "pass"}, True, 1])
+def test_non_string_status_is_rejected_with_report_context(bad_status):
+    with pytest.raises(DiffError, match="After report runbook 1, finding 1: status must be a string or null"):
+        diff_reports(_report(["pass"]), _report([bad_status]))
