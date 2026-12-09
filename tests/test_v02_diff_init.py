@@ -327,3 +327,48 @@ def test_render_scaffold_with_owner_and_contacts():
     assert "name: Bob" in text
     assert "phone" not in text.split("name: Bob")[1].split("\n  -")[0]
     assert "escalationOrder: 2" in text
+
+@pytest.mark.parametrize("side", ["before", "after"])
+def test_diff_cli_refuses_duplicate_ids_that_hide_results(demo_report, tmp_path, capsys, side):
+    report = load_report(demo_report)
+    healthy = _runbook(report, "linux-disk-incident")
+    worse = copy.deepcopy(healthy)
+    next(f for f in worse["findings"] if f["check"] == "tcp")["status"] = "fail"
+    # The healthy last entry used to silently overwrite the worse result.
+    report["runbooks"].insert(0, worse)
+    ambiguous = tmp_path / "ambiguous.json"
+    ambiguous.write_text(json.dumps(report), encoding="utf-8")
+    before, after = (ambiguous, demo_report) if side == "before" else (demo_report, ambiguous)
+    assert main(["diff", str(before), str(after), "--fail-on-regression"]) == 2
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert "ambiguous.json" in output.err
+    assert "duplicate id (also used by runbook 1)" in output.err
+
+
+@pytest.mark.parametrize("bad_id", [None, "", "   ", 1, ["restore"]])
+def test_diff_rejects_missing_or_invalid_runbook_identity(demo_report, bad_id):
+    report = load_report(demo_report)
+    after = copy.deepcopy(report)
+    if bad_id is None:
+        del after["runbooks"][0]["id"]
+    else:
+        after["runbooks"][0]["id"] = bad_id
+    with pytest.raises(DiffError, match="After report runbook 1: id must be a non-empty string"):
+        diff_reports(report, after)
+
+
+def test_check_refuses_ambiguous_baseline_before_checking(demo_report, tmp_path, capsys):
+    report = load_report(demo_report)
+    report["runbooks"].append(copy.deepcopy(report["runbooks"][0]))
+    baseline = tmp_path / "ambiguous.json"
+    baseline.write_text(json.dumps(report), encoding="utf-8")
+    out = tmp_path / "reports"
+    assert main([
+        "check", str(tmp_path / "nonexistent"), "--offline", "--baseline", str(baseline),
+        "--fail-on-regression", "--output", str(out),
+    ]) == 2
+    output = capsys.readouterr()
+    assert "duplicate id" in output.err
+    assert output.out == ""
+    assert not out.exists()

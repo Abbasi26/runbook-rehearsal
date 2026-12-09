@@ -118,6 +118,7 @@ def load_report(path: Path) -> dict:
         raise DiffError(f"{path} is not JSON ({exc.msg})") from exc
     if not isinstance(data, dict) or data.get("tool") != "runbookrehearsal" or not isinstance(data.get("runbooks"), list):
         raise DiffError(f"{path} is not a RunbookRehearsal report.json")
+    _validate_report(data, str(path))
     return data
 
 
@@ -158,10 +159,18 @@ def _changed_findings(previous: dict, current: dict):
 
 
 
-def _validate_findings(report: dict, label: str) -> None:
+def _validate_report(report: dict, label: str) -> None:
+    seen: dict[str, int] = {}
     for index, runbook in enumerate(report.get("runbooks") or [], start=1):
         if not isinstance(runbook, dict):
             raise DiffError(f"{label} report runbook {index}: expected an object")
+        runbook_id = runbook.get("id")
+        if not isinstance(runbook_id, str) or not runbook_id.strip():
+            raise DiffError(f"{label} report runbook {index}: id must be a non-empty string")
+        if runbook_id in seen:
+            first = seen[runbook_id]
+            raise DiffError(f"{label} report runbook {index}: duplicate id (also used by runbook {first})")
+        seen[runbook_id] = index
         findings = runbook.get("findings")
         if findings is None:
             continue
@@ -176,10 +185,10 @@ def _validate_findings(report: dict, label: str) -> None:
 
 
 def diff_reports(before: dict, after: dict) -> ReportDiff:
-    _validate_findings(before, "Before")
-    _validate_findings(after, "After")
-    old = {str(item.get("id")): item for item in before.get("runbooks") or []}
-    new = {str(item.get("id")): item for item in after.get("runbooks") or []}
+    _validate_report(before, "Before")
+    _validate_report(after, "After")
+    old = {item["id"]: item for item in before.get("runbooks") or []}
+    new = {item["id"]: item for item in after.get("runbooks") or []}
     result = ReportDiff(
         overall_before=(before.get("overall") or {}).get("score"),
         overall_after=(after.get("overall") or {}).get("score"),
