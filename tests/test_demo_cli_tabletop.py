@@ -442,3 +442,47 @@ def test_tabletop_preserves_valid_durations(block, expected):
     assert record.timing_source == (
         "unspecified" if expected is None else "participant"
     )
+
+
+@pytest.mark.parametrize("all_met", [False, True])
+def test_cli_tabletop_highlights_follow_up_without_changing_json(tmp_path, capsys, all_met):
+    runbook = ROOT / "examples" / "demo" / "runbooks" / "restore-finance-share.yaml"
+    answers = {
+        "participant": "Example participant",
+        "preconditions": {
+            "backup-fresh": {"outcome": "met" if all_met else "not_met"},
+        },
+        "steps": {
+            "declare-incident": {"outcome": "met" if all_met else "partial"},
+            "check-file-server": {"outcome": "met"},
+        },
+    }
+    if all_met:
+        answers["steps"]["restore-copy"] = {"outcome": "met"}
+    source = tmp_path / "answers.yaml"
+    source.write_text(yaml.safe_dump(answers), encoding="utf-8")
+    out = tmp_path / "record"
+    assert main(["tabletop", str(runbook), "--answers", str(source), "--output", str(out)]) == 0
+    captured = capsys.readouterr()
+    assert captured.err == ""
+
+    md = (out / "tabletop-restore-finance-share.md").read_text(encoding="utf-8")
+    follow_up = md.split("## Follow-up\n", 1)[1].split("## Preconditions\n", 1)[0]
+    assert "steps would succeed" in md
+    if all_met:
+        assert "No follow-up items in the recorded outcomes." in follow_up
+        assert "Skipped" not in follow_up
+    else:
+        assert "Not met (1): Precondition `backup-fresh`" in follow_up
+        assert "Partial (1): Step `declare-incident`" in follow_up
+        assert "Skipped (1): Step `restore-copy`" in follow_up
+        assert "check-file-server" not in follow_up
+        assert follow_up.index("Not met") < follow_up.index("Partial") < follow_up.index("Skipped")
+
+    data = json.loads((out / "tabletop-restore-finance-share.json").read_text(encoding="utf-8"))
+    assert "followUp" not in data
+    assert {step["id"]: step["outcome"] for step in data["steps"]} == {
+        "declare-incident": "met" if all_met else "partial",
+        "check-file-server": "met",
+        "restore-copy": "met" if all_met else "skipped",
+    }

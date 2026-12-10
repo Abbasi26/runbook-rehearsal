@@ -287,7 +287,7 @@ This is a checker for the classic Windows and Linux operations runbook: the proc
 
 [lychee](https://github.com/lycheeverse/lychee) finds broken links in documents. [ansible-lint](https://ansible.readthedocs.io/projects/lint/) checks Ansible content. Use them for those jobs. They will not notice that the after-hours number in a restore procedure belongs to a pager that was retired.
 
-`rehearse tabletop` stores a local walkthrough. A commercial exercise platform or a cyber range is a different product: it simulates an incident for a team. This command asks the questions already written in the runbook and writes down the answers.
+The Markdown record starts with a follow-up list of unmet, partial, and skipped items; skipped steps are not evidence of success. `rehearse tabletop` stores a local walkthrough. A commercial exercise platform or a cyber range is a different product: it simulates an incident for a team. This command asks the questions already written in the runbook and writes down the answers.
 
 ## Status
 
