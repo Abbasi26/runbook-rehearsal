@@ -182,9 +182,20 @@ def render_tabletop_markdown(report: TabletopReport) -> str:
         f"- Finished: {report.finished_at}",
         f"- Walkthrough duration: {report.discussion_seconds} seconds",
         "",
-        "## Preconditions",
-        "",
     ]
+    follow_up = (
+        [(f"Precondition `{item.precondition_id}`", item.outcome) for item in report.preconditions]
+        + [(f"Step `{item.step_id}`", item.outcome) for item in report.steps]
+    )
+    lines.extend(["## Follow-up", ""])
+    if all(outcome == "met" for _, outcome in follow_up):
+        lines.append("No follow-up items in the recorded outcomes.")
+    else:
+        for outcome, label in (("not_met", "Not met"), ("partial", "Partial"), ("skipped", "Skipped")):
+            pending = [item for item, status in follow_up if status == outcome]
+            if pending:
+                lines.append(f"- {label} ({len(pending)}): " + ", ".join(pending))
+    lines.extend(["", "## Preconditions", ""])
     if not report.preconditions:
         lines.append("None recorded.")
         lines.append("")
