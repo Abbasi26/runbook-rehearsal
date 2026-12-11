@@ -151,7 +151,7 @@ def render_scaffold(
     return TEMPLATE.format(
         schema_ref=schema_ref,
         file_name=file_name,
-        runbook_id=runbook_id,
+        runbook_id=_yaml_scalar(runbook_id),
         title=_yaml_scalar(readable),
         service=_yaml_scalar(service or runbook_id),
         severity=severity,

@@ -21,7 +21,7 @@ from rehearse.diff import (
 from rehearse.engine import check_paths
 from rehearse.locate import schema_path
 from rehearse.report import render_json, render_text, write_reports
-from rehearse.runbook_load import LoadError, discover_runbooks, load_runbook
+from rehearse.runbook_load import LoadError, discover_runbooks, load_runbook, load_runbook_bytes
 from rehearse.scaffold import ScaffoldError, ScaffoldOwner, render_scaffold, write_scaffold
 from rehearse.tabletop import (
     TabletopError,
@@ -218,11 +218,13 @@ def cmd_init(args) -> int:
         owner=from_owner,
         contacts=from_contacts,
     )
+    # Check the candidate before printing or opening a destination, even with --force.
+    validation_path = Path("<stdout>") if target == "-" else Path(target)
+    load_runbook_bytes(validation_path, text.encode("utf-8"))
     if target == "-":
         sys.stdout.write(text)
         return 0
     path = write_scaffold(Path(target), text, force=args.force)
-    load_runbook(path)
     print(f"wrote {path}. Replace the placeholders, then run: rehearse check {path} --offline")
     return 0
 
