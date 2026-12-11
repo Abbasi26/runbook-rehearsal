@@ -372,3 +372,32 @@ def test_check_refuses_ambiguous_baseline_before_checking(demo_report, tmp_path,
     assert "duplicate id" in output.err
     assert output.out == ""
     assert not out.exists()
+
+@pytest.mark.parametrize("runbook_id", ["123", "0x1", "null", "yes", "2026-12-11"])
+def test_init_preserves_id_that_yaml_would_coerce(runbook_id, tmp_path, capsys):
+    target = tmp_path / "runbook.yaml"
+    assert main(["init", runbook_id, "--output", str(target)]) == 0
+    assert load_runbook(target).id == runbook_id
+    capsys.readouterr()
+    assert main(["init", runbook_id, "--output", "-"]) == 0
+    rendered = capsys.readouterr().out
+    target.write_text(rendered, encoding="utf-8")
+    assert load_runbook(target).id == runbook_id
+
+
+@pytest.mark.parametrize(("flag", "value", "field"), [
+    ("--title", "x", "title"),
+    ("--service", "x" * 121, "service"),
+])
+def test_init_invalid_candidate_never_writes(flag, value, field, tmp_path, capsys):
+    existing = tmp_path / "existing.yaml"
+    original = b"# existing runbook\r\n"
+    existing.write_bytes(original)
+    missing = tmp_path / "new-folder" / "new.yaml"
+    for target in (str(existing), str(missing), "-"):
+        assert main(["init", "restore-demo", flag, value, "--output", target, "--force"]) == 2
+        captured = capsys.readouterr()
+        assert captured.out == ""
+        assert f"$.{field}:" in captured.err
+        assert existing.read_bytes() == original
+        assert not missing.parent.exists()

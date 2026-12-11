@@ -156,7 +156,11 @@ def load_runbook(path: Path) -> Runbook:
     path = path.resolve()
     if not path.is_file():
         raise LoadError(path, ["file not found"])
-    raw_bytes = path.read_bytes()
+    return load_runbook_bytes(path, path.read_bytes())
+
+
+def load_runbook_bytes(path: Path, raw_bytes: bytes) -> Runbook:
+    """Validate candidate runbook bytes without reading or writing a path."""
     if len(raw_bytes) > MAX_YAML_BYTES:
         raise LoadError(path, [f"runbook is larger than {MAX_YAML_BYTES} bytes"])
     try:
