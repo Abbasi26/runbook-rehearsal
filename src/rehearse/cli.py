@@ -28,6 +28,7 @@ from rehearse.tabletop import (
     load_answers,
     render_tabletop_markdown,
     run_tabletop,
+    tabletop_output_targets,
     write_tabletop,
 )
 
@@ -249,6 +250,8 @@ def cmd_tabletop(args) -> int:
         print(f"runbook file not found: {path}", file=sys.stderr)
         return 2
     runbook = load_runbook(path)
+    if args.output:
+        tabletop_output_targets(runbook.id, Path(args.output))
     answers = load_answers(Path(args.answers)) if args.answers else None
     report = run_tabletop(
         runbook,

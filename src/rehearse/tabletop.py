@@ -278,18 +278,38 @@ def render_tabletop_json(report: TabletopReport) -> str:
     return json.dumps(payload, indent=2) + "\n"
 
 
-def write_tabletop(report: TabletopReport, output: Path) -> dict[str, Path]:
+def tabletop_output_targets(runbook_id: str, output: Path) -> dict[str, Path]:
+    """Check both destinations without creating anything or following output symlinks."""
     output = output.expanduser()
     if output.exists() and not output.is_dir():
         raise NotADirectoryError(f"output path is a file: {output}")
-    output.mkdir(parents=True, exist_ok=True)
-    slug = report.runbook_id
     targets = {
-        "md": output / f"tabletop-{slug}.md",
-        "json": output / f"tabletop-{slug}.json",
+        "md": output / f"tabletop-{runbook_id}.md",
+        "json": output / f"tabletop-{runbook_id}.json",
     }
-    targets["md"].write_text(render_tabletop_markdown(report), encoding="utf-8")
-    targets["json"].write_text(render_tabletop_json(report), encoding="utf-8")
+    for target in targets.values():
+        if target.exists() or target.is_symlink():
+            raise TabletopError(
+                f"tabletop record already exists: {target}; choose a new --output directory"
+            )
+    return targets
+
+
+def write_tabletop(report: TabletopReport, output: Path) -> dict[str, Path]:
+    targets = tabletop_output_targets(report.runbook_id, output)
+    contents = {
+        "md": render_tabletop_markdown(report),
+        "json": render_tabletop_json(report),
+    }
+    output.expanduser().mkdir(parents=True, exist_ok=True)
+    for kind, target in targets.items():
+        try:
+            with target.open("x", encoding="utf-8") as handle:
+                handle.write(contents[kind])
+        except FileExistsError as exc:
+            raise TabletopError(
+                f"tabletop record already exists: {target}; choose a new --output directory"
+            ) from exc
     return targets
 
 
