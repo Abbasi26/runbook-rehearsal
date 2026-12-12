@@ -6,6 +6,8 @@ import html
 import json
 from pathlib import Path
 
+from rehearse.atomic import write_text
+
 from rehearse.engine import Report
 from rehearse.models import Finding
 from rehearse.scoring import STATUS_VALUE
@@ -488,9 +490,10 @@ def write_reports(report: Report, output: Path) -> dict[str, Path]:
         "md": output / "report.md",
         "json": output / "report.json",
     }
-    targets["html"].write_text(render_html(report), encoding="utf-8")
-    targets["md"].write_text(render_markdown(report), encoding="utf-8")
-    targets["json"].write_text(render_json(report), encoding="utf-8")
+    # Render every format first. Each file is then replaced independently.
+    rendered = {"html": render_html(report), "md": render_markdown(report), "json": render_json(report)}
+    for kind, path in targets.items():
+        write_text(path, rendered[kind])
     return targets
 
 
