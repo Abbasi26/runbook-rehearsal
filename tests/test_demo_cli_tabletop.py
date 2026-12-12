@@ -525,3 +525,34 @@ def test_cli_tabletop_new_directory_keeps_previous_exercise(tmp_path, capsys):
     assert json.loads((second / "tabletop-restore-finance-share.json").read_text(
         encoding="utf-8"
     ))["participant"] == "Second team"
+
+@pytest.mark.parametrize(
+    "extra,context,field",
+    [
+        ({"step": {"declare-incident": {"outcome": "met"}}}, "answers", "step"),
+        ({"preconditions": {"backup-fresh": {"outome": "met"}}}, "precondition backup-fresh answers", "outome"),
+        ({"steps": {"declare-incident": {"elapsed_seconds": 240}}}, "step declare-incident answers", "elapsed_seconds"),
+        (
+            {"steps": {"declare-incident": {"prompts": [{"prompt": "When?", "reponse": "02:14 UTC"}]}}},
+            "step declare-incident prompt 1",
+            "reponse",
+        ),
+    ],
+)
+def test_tabletop_rejects_misspelled_answer_fields(extra, context, field, tmp_path, capsys):
+    runbook_path = ROOT / "examples" / "demo" / "runbooks" / "restore-finance-share.yaml"
+    answers = tmp_path / "answers.yaml"
+    answers.write_text(yaml.safe_dump({"participant": "Sam Ortega", **extra}), encoding="utf-8")
+    output = tmp_path / "tabletop"
+
+    assert main([
+        "tabletop", str(runbook_path),
+        "--answers", str(answers),
+        "--output", str(output),
+    ]) == 2
+
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert f"{context}: unknown field {field!r}; expected " in captured.err
+    assert "Traceback" not in captured.err
+    assert not output.exists()
