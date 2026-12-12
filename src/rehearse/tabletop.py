@@ -318,7 +318,14 @@ def _assets(step):
         yield step, asset
 
 
+def _require_known_fields(block: dict, allowed: set[str], context: str) -> None:
+    for key in block:
+        if key not in allowed:
+            raise TabletopError(f"{context}: unknown field {key!r}; expected {', '.join(sorted(allowed))}")
+
+
 def _reject_unknown_ids(runbook: Runbook, answers: dict) -> None:
+    _require_known_fields(answers, {"participant", "notes", "steps", "preconditions"}, "answers")
     for section in ("steps", "preconditions"):
         value = answers.get(section)
         if value is not None and not isinstance(value, dict):
@@ -340,6 +347,7 @@ def _precondition_from_answers(item, answers: dict) -> PreconditionRecord:
         block = {}
     if not isinstance(block, dict):
         raise TabletopError(f"precondition {item.id} answers must be a mapping")
+    _require_known_fields(block, {"outcome", "notes"}, f"precondition {item.id} answers")
     outcome = block.get("outcome", "skipped")
     if not isinstance(outcome, str) or outcome not in _OUTCOMES:
         raise TabletopError(f"precondition {item.id} outcome must be one of {sorted(_OUTCOMES)}")
@@ -354,6 +362,7 @@ def _step_from_answers(step, answers: dict) -> StepRecord:
         block = {}
     if not isinstance(block, dict):
         raise TabletopError(f"step {step.id} answers must be a mapping")
+    _require_known_fields(block, {"outcome", "notes", "action", "elapsedSeconds", "prompts"}, f"step {step.id} answers")
     missing = step.id not in provided
     outcome = "skipped" if missing else block.get("outcome", "skipped")
     if not isinstance(outcome, str) or outcome not in _OUTCOMES:
@@ -373,9 +382,10 @@ def _step_from_answers(step, answers: dict) -> StepRecord:
     if entries is not None and not isinstance(entries, list):
         raise TabletopError(f"step {step.id} prompts must be a list")
     prompts = []
-    for entry in entries or []:
+    for index, entry in enumerate(entries or [], start=1):
         if not isinstance(entry, dict) or "prompt" not in entry:
             raise TabletopError(f"step {step.id} prompts need prompt and response")
+        _require_known_fields(entry, {"prompt", "response"}, f"step {step.id} prompt {index}")
         prompts.append(PromptRecord(str(entry["prompt"]), str(entry.get("response") or "")))
     if not prompts and not missing:
         prompts = [PromptRecord(prompt, "") for prompt in step.prompts]

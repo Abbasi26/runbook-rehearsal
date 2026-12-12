@@ -225,6 +225,8 @@ steps:
         response: "02:14 UTC"
 ```
 
+Unknown fields in an answers file are rejected before report creation, so a typo cannot silently drop a recorded outcome, timing or prompt response. Omitted answers are still allowed and recorded as skipped.
+
 The record is separate from the maturity score. It is what people said, not a test that the restore works. A non-interactive shell needs `--answers`.
 
 ### Scheduled check
