@@ -486,3 +486,42 @@ def test_cli_tabletop_highlights_follow_up_without_changing_json(tmp_path, capsy
         "check-file-server": "met",
         "restore-copy": "met" if all_met else "skipped",
     }
+
+
+@pytest.mark.parametrize("existing", ["md", "json"])
+def test_cli_tabletop_preserves_an_existing_record_before_starting(tmp_path, capsys, monkeypatch, existing):
+    runbook = ROOT / "examples" / "demo" / "runbooks" / "restore-finance-share.yaml"
+    record = tmp_path / f"tabletop-restore-finance-share.{existing}"
+    original = b"previous walkthrough bytes\n"
+    record.write_bytes(original)
+
+    def unexpected_input(_prompt):
+        raise AssertionError("an output collision must be reported before the first question")
+
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+    monkeypatch.setattr("builtins.input", unexpected_input)
+    assert main(["tabletop", str(runbook), "--output", str(tmp_path)]) == 2
+    assert "choose a new --output directory" in capsys.readouterr().err
+    assert record.read_bytes() == original
+    assert list(tmp_path.iterdir()) == [record]
+
+
+def test_cli_tabletop_new_directory_keeps_previous_exercise(tmp_path, capsys):
+    runbook = ROOT / "examples" / "demo" / "runbooks" / "restore-finance-share.yaml"
+    answers = tmp_path / "answers.yaml"
+    answers.write_text("participant: First team\n", encoding="utf-8")
+    first = tmp_path / "first"
+    second = tmp_path / "second"
+    args = ["tabletop", str(runbook), "--answers", str(answers), "--output"]
+    assert main([*args, str(first)]) == 0
+    before = {path.name: path.read_bytes() for path in first.iterdir()}
+    assert len(before) == 2
+
+    answers.write_text("participant: Second team\n", encoding="utf-8")
+    assert main([*args, str(first)]) == 2
+    assert "already exists" in capsys.readouterr().err
+    assert main([*args, str(second)]) == 0
+    assert {path.name: path.read_bytes() for path in first.iterdir()} == before
+    assert json.loads((second / "tabletop-restore-finance-share.json").read_text(
+        encoding="utf-8"
+    ))["participant"] == "Second team"
