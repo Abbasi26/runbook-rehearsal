@@ -52,6 +52,36 @@ def test_demo_is_offline_and_shows_planted_rot(monkeypatch):
     assert "stub" in report.directory_note.lower()
 
 
+def test_cli_text_reports_actionable_warnings(tmp_path: Path, capsys):
+    config = tmp_path / "rehearse.yaml"
+    demo = ROOT / "examples" / "demo"
+    config.write_text(
+        (demo / "rehearse.yaml").read_text(encoding="utf-8").replace("2026-10-21", "2026-11-22", 1),
+        encoding="utf-8",
+    )
+    args = ["check", str(demo / "runbooks"), "--config", str(config)]
+    warning = "[linux-disk-incident] freshness 2026-09-01: review due in 8 days"
+
+    assert main(args) == 0
+    out = capsys.readouterr().out
+    assert out.index("Failed checks:") < out.index("Warnings:") < out.index(warning)
+    assert out.count(warning) == 1
+
+    assert main([*args, "--stdout", "json"]) == 0
+    report = json.loads(capsys.readouterr().out)
+    linux = next(book for book in report["runbooks"] if book["id"] == "linux-disk-incident")
+    freshness = next(finding for finding in linux["findings"] if finding["check"] == "freshness")
+    assert freshness["status"] == "warn"
+    assert freshness["message"] == "review due in 8 days"
+
+    # An otherwise maintained runbook on the original clock needs no empty section.
+    assert main([
+        "check", str(demo / "runbooks" / "linux-disk-incident.yaml"),
+        "--config", str(demo / "rehearse.yaml"),
+    ]) == 0
+    assert "Warnings:" not in capsys.readouterr().out
+
+
 def test_cli_demo_validate_and_fail_under(tmp_path: Path, capsys):
     output = tmp_path / "demo-out"
     assert main(["demo", "--output", str(output)]) == 0
