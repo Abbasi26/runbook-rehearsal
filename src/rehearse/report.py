@@ -74,17 +74,18 @@ def render_text(report: Report) -> str:
     widths = [max(len(row[index]) for row in rows) for index in range(len(header))]
     for row in rows:
         lines.append("  ".join(cell.ljust(widths[index]) for index, cell in enumerate(row)).rstrip())
-    failures = [
-        finding
-        for result in report.results
-        for finding in result.findings
-        if finding.status == "fail"
-    ]
-    if failures:
-        lines.append("")
-        lines.append("Failed checks:")
-        for finding in failures:
-            lines.append(f"  [{finding.runbook_id}] {finding.check} {finding.target}: {finding.message}")
+    for status, heading in (("fail", "Failed checks:"), ("warn", "Warnings:")):
+        findings = [
+            finding
+            for result in report.results
+            for finding in result.findings
+            if finding.status == status
+        ]
+        if findings:
+            lines.append("")
+            lines.append(heading)
+            for finding in findings:
+                lines.append(f"  [{finding.runbook_id}] {finding.check} {finding.target}: {finding.message}")
     if report.errors:
         lines.append("")
         lines.append("Runbooks that did not load:")
