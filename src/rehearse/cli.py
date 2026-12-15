@@ -128,7 +128,21 @@ def cmd_check(args) -> int:
     if args.fail_on_regression and not args.baseline:
         print("--fail-on-regression needs --baseline", file=sys.stderr)
         return 2
-    baseline = load_report(Path(args.baseline)) if args.baseline else None
+    baseline_path = Path(args.baseline) if args.baseline else None
+    if baseline_path is not None and args.output:
+        output = Path(args.output).expanduser()
+        resolved_baseline = baseline_path.resolve()
+        for name in ("report.html", "report.md", "report.json", "diff.md"):
+            target = output / name
+            same = target.resolve() == resolved_baseline
+            if not same:
+                try:
+                    same = target.samefile(baseline_path)
+                except FileNotFoundError:
+                    pass
+            if same:
+                raise DiffError("--baseline must not point to a generated output file; choose another --output")
+    baseline = load_report(baseline_path) if baseline_path is not None else None
     try:
         config = load_config(Path(args.config) if args.config else None)
     except ConfigError as exc:

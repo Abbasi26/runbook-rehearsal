@@ -31,6 +31,41 @@ def demo_report(tmp_path_factory) -> Path:
     return out / "report.json"
 
 
+@pytest.mark.parametrize("filename", ["report.json", "diff.md"])
+def test_check_preserves_existing_baseline_in_output(demo_report, tmp_path, capsys, filename):
+    baseline = tmp_path / filename
+    original = demo_report.read_bytes()
+    baseline.write_bytes(original)
+
+    assert main([
+        "check", str(DEMO_RUNBOOKS), "--config", str(DEMO_CONFIG), "--offline",
+        "--baseline", str(baseline), "--output", str(tmp_path),
+    ]) == 2
+
+    assert "--baseline must not point to a generated output file" in capsys.readouterr().err
+    assert baseline.read_bytes() == original
+    assert list(tmp_path.iterdir()) == [baseline]
+
+
+@pytest.mark.parametrize("alias", ["symlink", "hardlink"])
+def test_check_preserves_existing_baseline_in_output_alias(demo_report, tmp_path, capsys, alias):
+    baseline = tmp_path / "historical.json"
+    original = demo_report.read_bytes()
+    baseline.write_bytes(original)
+    target = tmp_path / "diff.md"
+    if alias == "symlink":
+        target.symlink_to(baseline)
+    else:
+        target.hardlink_to(baseline)
+    assert main([
+        "check", str(DEMO_RUNBOOKS), "--config", str(DEMO_CONFIG), "--offline",
+        "--baseline", str(baseline), "--output", str(tmp_path),
+    ]) == 2
+    assert "--baseline must not point to a generated output file" in capsys.readouterr().err
+    assert baseline.read_bytes() == original
+    assert set(tmp_path.iterdir()) == {baseline, target}
+
+
 def _runbook(report: dict, runbook_id: str) -> dict:
     return next(item for item in report["runbooks"] if item["id"] == runbook_id)
 
