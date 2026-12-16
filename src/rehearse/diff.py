@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import stat
 from collections import Counter, defaultdict
 from itertools import zip_longest
 from dataclasses import dataclass, field
@@ -109,11 +110,31 @@ def _band_rank(band: str) -> int:
     return BAND_ORDER.index(key) if key in BAND_ORDER else -1
 
 
+def _unique_report_fields(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    fields: dict[str, object] = {}
+    for key, value in pairs:
+        if key in fields:
+            raise DiffError("report JSON contains duplicate object fields")
+        fields[key] = value
+    return fields
+
+
 def load_report(path: Path) -> dict:
+    path = Path(path)
     try:
-        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        if not stat.S_ISREG(path.stat().st_mode):
+            raise DiffError(f"report is not a regular file: {path}")
+        raw = path.read_text(encoding="utf-8")
     except FileNotFoundError as exc:
         raise DiffError(f"report not found: {path}") from exc
+    except UnicodeDecodeError as exc:
+        raise DiffError(f"report is not valid UTF-8: {path}") from exc
+    except OSError as exc:
+        raise DiffError(f"cannot read report: {path} ({exc.strerror or type(exc).__name__})") from exc
+    try:
+        data = json.loads(raw, object_pairs_hook=_unique_report_fields)
+    except DiffError as exc:
+        raise DiffError(f"{path}: {exc}") from exc
     except json.JSONDecodeError as exc:
         raise DiffError(f"{path} is not JSON ({exc.msg})") from exc
     if not isinstance(data, dict) or data.get("tool") != "runbookrehearsal" or not isinstance(data.get("runbooks"), list):
