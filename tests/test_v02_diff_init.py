@@ -436,3 +436,32 @@ def test_init_invalid_candidate_never_writes(flag, value, field, tmp_path, capsy
         assert f"$.{field}:" in captured.err
         assert existing.read_bytes() == original
         assert not missing.parent.exists()
+
+
+@pytest.mark.parametrize(
+    ("payload", "message"),
+    [
+        (b"\xff", "report is not valid UTF-8"),
+        (None, "report is not a regular file"),
+        (
+            b'{"tool":"runbookrehearsal","overall":{"score":0,"score":100},"runbooks":[]}',
+            "report JSON contains duplicate object fields",
+        ),
+    ],
+)
+def test_diff_rejects_unreadable_or_ambiguous_reports(tmp_path, capsys, payload, message):
+    good = tmp_path / "good.json"
+    good.write_text('{"tool":"runbookrehearsal","runbooks":[]}', encoding="utf-8")
+    bad = tmp_path / "bad-report"
+    if payload is None:
+        bad.mkdir()
+    else:
+        bad.write_bytes(payload)
+
+    assert main(["diff", str(good), str(bad), "--format", "json"]) == 2
+
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert message in output.err
+    assert str(bad) in output.err
+    assert "Traceback" not in output.err
