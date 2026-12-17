@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from rehearse.cli import main
 from rehearse.locate import repo_schema_path, schema_path
 from rehearse.runbook_load import LoadError, load_runbook, load_schema, parse_yaml
 
@@ -174,3 +175,19 @@ def test_vscode_settings_and_workflows_parse():
     assert "schedule" in trigger
     ci = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))
     assert "pytest" in ci["jobs"]
+
+
+@pytest.mark.parametrize("field", ["contacts", "preconditions", "steps", "assets"])
+def test_validate_reports_non_array_without_traceback(tmp_path, capsys, field):
+    runbook = yaml.safe_load(EXAMPLE.read_text(encoding="utf-8"))
+    if field == "assets":
+        runbook["steps"][0][field] = 7
+    else:
+        runbook[field] = 7
+    path = tmp_path / "invalid.yaml"
+    path.write_text(yaml.safe_dump(runbook), encoding="utf-8")
+
+    assert main(["validate", str(path)]) == 2
+    captured = capsys.readouterr()
+    assert field in captured.out + captured.err
+    assert "is not of type 'array'" in captured.out + captured.err
