@@ -184,6 +184,11 @@ def load_runbook_bytes(path: Path, raw_bytes: bytes) -> Runbook:
     return _to_runbook(path, document, digest)
 
 
+def _as_list(value: object) -> list:
+    # Schema diagnostics already describe malformed collections.
+    return value if isinstance(value, list) else []
+
+
 def _structural_messages(document: dict) -> list[str]:
     messages: list[str] = []
     review = document.get("review") or {}
@@ -195,7 +200,7 @@ def _structural_messages(document: dict) -> list[str]:
 
     seen: set[str] = set()
     orders: set[int] = set()
-    for index, contact in enumerate(document.get("contacts") or []):
+    for index, contact in enumerate(_as_list(document.get("contacts"))):
         if not isinstance(contact, dict):
             continue
         order = contact.get("escalationOrder")
@@ -214,14 +219,14 @@ def _structural_messages(document: dict) -> list[str]:
         else:
             seen.add(local_id)
 
-    for index, item in enumerate(document.get("preconditions") or []):
+    for index, item in enumerate(_as_list(document.get("preconditions"))):
         if isinstance(item, dict):
             take("$.preconditions", index, item.get("id"))
-    for step_index, step in enumerate(document.get("steps") or []):
+    for step_index, step in enumerate(_as_list(document.get("steps"))):
         if not isinstance(step, dict):
             continue
         take("$.steps", step_index, step.get("id"))
-        for asset_index, asset in enumerate(step.get("assets") or []):
+        for asset_index, asset in enumerate(_as_list(step.get("assets"))):
             if not isinstance(asset, dict):
                 continue
             take(f"$.steps[{step_index}].assets", asset_index, asset.get("id"))
