@@ -81,6 +81,8 @@ def load_config(path: Path | None) -> Config:
         raise ConfigError(f"config file not found: {path}")
     try:
         document = yaml.load(path.read_text(encoding="utf-8"), Loader=RunbookLoader)
+    except UnicodeDecodeError as exc:
+        raise ConfigError(f"{path}: config is not UTF-8") from exc
     except yaml.YAMLError as exc:
         raise ConfigError(f"{path}: {exc}") from exc
     if document is None:
@@ -93,12 +95,14 @@ def load_config(path: Path | None) -> Config:
 
 
 def _parse_config(document: dict, origin: str, base: Path | None = None) -> Config:
+    if any(not isinstance(key, str) for key in document):
+        raise ConfigError(f"{origin}: config keys must be strings")
     unknown = sorted(set(document) - _TOP_KEYS)
     if unknown:
         raise ConfigError(f"{origin}: unknown config keys: {', '.join(unknown)}")
 
     mode = document.get("mode", "live")
-    if mode not in {"live", "offline"}:
+    if not isinstance(mode, str) or mode not in {"live", "offline"}:
         raise ConfigError(f"{origin}: mode must be live or offline")
 
     config = Config(mode=mode)
