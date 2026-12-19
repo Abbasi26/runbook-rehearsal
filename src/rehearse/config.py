@@ -172,7 +172,7 @@ def resolve_root(value, base: Path, origin: str) -> Path:
 def _apply_directory(config: Config, directory: dict, origin: str) -> None:
     _reject_unknown(directory, {"provider", "stub", "ldap", "graph"}, "directory", origin)
     provider = directory.get("provider", "none")
-    if provider not in {"none", "stub", "ldap", "graph"}:
+    if not isinstance(provider, str) or provider not in {"none", "stub", "ldap", "graph"}:
         raise ConfigError(f"{origin}: directory.provider must be none, stub, ldap, or graph")
     config.directory_provider = provider
 
@@ -284,6 +284,10 @@ def _url_key(url: str) -> str:
 
 
 def _reject_unknown(block: dict, allowed: set[str], label: str, origin: str) -> None:
+    if not isinstance(block, dict):
+        raise ConfigError(f"{origin}: {label} must be a mapping")
+    if any(not isinstance(key, str) for key in block):
+        raise ConfigError(f"{origin}: {label} keys must be strings")
     unknown = sorted(set(block) - allowed)
     if unknown:
         raise ConfigError(f"{origin}: unknown {label} keys: {', '.join(unknown)}")
