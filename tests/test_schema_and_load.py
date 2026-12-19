@@ -191,3 +191,11 @@ def test_validate_reports_non_array_without_traceback(tmp_path, capsys, field):
     captured = capsys.readouterr()
     assert field in captured.out + captured.err
     assert "is not of type 'array'" in captured.out + captured.err
+
+
+def test_script_language_schema_includes_javascript():
+    import json
+
+    schema = json.loads(schema_path().read_text(encoding="utf-8"))
+    script_languages = schema["$defs"]["asset"]["properties"]["language"]["enum"]
+    assert "javascript" in script_languages

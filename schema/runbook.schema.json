@@ -221,7 +221,7 @@
           "description": "TCP port. Only valid when kind is host."
         },
         "language": {
-          "enum": ["powershell", "bash", "python"],
+          "enum": ["powershell", "bash", "python", "javascript"],
           "description": "Required when kind is script."
         },
         "directory": {
