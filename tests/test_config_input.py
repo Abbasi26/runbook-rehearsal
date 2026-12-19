@@ -12,6 +12,9 @@ import pytest
         (b"mode: [offline]\n", "mode must be live or offline"),
         (b"12: true\n", "config keys must be strings"),
         (b"mode: \xff\n", "config is not UTF-8"),
+        (b"timeouts: {1: 2, bogus: 3}\n", "timeouts keys must be strings"),
+        (b"http: [proxy]\n", "http must be a mapping"),
+        (b"directory: {provider: [stub]}\n", "directory.provider must be none, stub, ldap, or graph"),
     ],
 )
 def test_check_refuses_invalid_config_cleanly(tmp_path, payload, message):
