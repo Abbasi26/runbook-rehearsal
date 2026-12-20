@@ -586,3 +586,13 @@ def test_tabletop_rejects_misspelled_answer_fields(extra, context, field, tmp_pa
     assert f"{context}: unknown field {field!r}; expected " in captured.err
     assert "Traceback" not in captured.err
     assert not output.exists()
+
+
+@pytest.mark.parametrize("value", ["nan", "inf", "-inf", "-0.1", "100.1", "invalid"])
+def test_check_invalid_score_threshold_fails_before_writing_reports(tmp_path, capsys, value):
+    output = tmp_path / "out"
+    with pytest.raises(SystemExit) as exc:
+        main(["check", "not-read.yaml", "--offline", "--output", str(output), f"--fail-under={value}"])
+    assert exc.value.code == 2
+    assert "--fail-under: expected a score from 0 to 100" in capsys.readouterr().err
+    assert not output.exists()
