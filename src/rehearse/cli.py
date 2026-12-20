@@ -33,6 +33,16 @@ from rehearse.tabletop import (
 )
 
 
+def _score_threshold(value: str) -> float:
+    try:
+        threshold = float(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("expected a score from 0 to 100") from exc
+    if not 0 <= threshold <= 100:
+        raise argparse.ArgumentTypeError("expected a score from 0 to 100")
+    return threshold
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="rehearse",
@@ -51,7 +61,7 @@ def build_parser() -> argparse.ArgumentParser:
     check.add_argument("--offline", action="store_true", help="use fixtures and do not probe the network")
     check.add_argument("--live", action="store_true", help="probe DNS, TCP, and HTTP even if config says offline")
     check.add_argument("--output", help="directory for HTML, Markdown, and JSON reports")
-    check.add_argument("--fail-under", type=float, default=None, help="exit 1 when the overall score is below this")
+    check.add_argument("--fail-under", type=_score_threshold, default=None, help="exit 1 when the overall score is below this")
     check.add_argument("--strict", action="store_true", help="exit 1 when any finding fails")
     check.add_argument("--stdout", choices=("text", "json"), default="text")
     check.add_argument("--baseline", help="earlier report.json to compare with")
