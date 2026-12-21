@@ -296,7 +296,6 @@ def _reject_unknown(block: dict, allowed: set[str], label: str, origin: str) -> 
 def _number(value, label: str, low: float, high: float, origin: str) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ConfigError(f"{origin}: {label} must be a number")
-    number = float(value)
-    if number < low or number > high:
+    if not low <= value <= high:
         raise ConfigError(f"{origin}: {label} must be between {low} and {high}")
-    return number
+    return float(value)
