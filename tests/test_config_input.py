@@ -14,6 +14,9 @@ import pytest
         (b"mode: \xff\n", "config is not UTF-8"),
         (b"timeouts: {1: 2, bogus: 3}\n", "timeouts keys must be strings"),
         (b"http: [proxy]\n", "http must be a mapping"),
+        (b"failUnder: .nan\n", "failUnder must be between 0 and 100"),
+        (b"timeouts: {dnsSeconds: .nan}\n", "timeouts.dnsSeconds must be between 0.1 and 60"),
+        (b"failUnder: " + b"9" * 400 + b"\n", "failUnder must be between 0 and 100"),
         (b"directory: {provider: [stub]}\n", "directory.provider must be none, stub, ldap, or graph"),
     ],
 )
