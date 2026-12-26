@@ -465,3 +465,59 @@ def test_diff_rejects_unreadable_or_ambiguous_reports(tmp_path, capsys, payload,
     assert message in output.err
     assert str(bad) in output.err
     assert "Traceback" not in output.err
+
+
+@pytest.mark.parametrize("section", ["overall", "runbook"])
+@pytest.mark.parametrize("bad_score", [float("nan"), float("inf"), float("-inf"), True, "80", [], {}, -1, 101, 10**400])
+def test_diff_rejects_invalid_scores(demo_report, tmp_path, capsys, section, bad_score):
+    report = load_report(demo_report)
+    location = report["overall"] if section == "overall" else report["runbooks"][0]
+    location["score"] = bad_score
+    bad = tmp_path / "invalid-score.json"
+    bad.write_text(json.dumps(report), encoding="utf-8")
+    assert main(["diff", str(demo_report), str(bad), "--format", "json", "--fail-on-regression"]) == 2
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert f"report {section}" in output.err
+    assert "score must be a finite number between 0 and 100 or null" in output.err
+    assert str(bad) in output.err
+    assert "Traceback" not in output.err
+
+
+@pytest.mark.parametrize("overall", [[], "", True, 1])
+def test_diff_rejects_invalid_overall(demo_report, tmp_path, capsys, overall):
+    report = load_report(demo_report)
+    report["overall"] = overall
+    bad = tmp_path / "invalid-overall.json"
+    bad.write_text(json.dumps(report), encoding="utf-8")
+    assert main(["diff", str(bad), str(demo_report)]) == 2
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert "report overall: expected an object or null" in output.err
+
+
+def test_check_refuses_invalid_score_before_checking(demo_report, tmp_path, capsys):
+    report = load_report(demo_report)
+    report["runbooks"][0]["score"] = float("nan")
+    baseline = tmp_path / "invalid-baseline.json"
+    baseline.write_text(json.dumps(report), encoding="utf-8")
+    out = tmp_path / "reports"
+    assert main([
+        "check", str(tmp_path / "nonexistent"), "--offline", "--baseline", str(baseline),
+        "--fail-on-regression", "--output", str(out),
+    ]) == 2
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert "score must be a finite number" in output.err
+    assert not out.exists()
+
+
+@pytest.mark.parametrize("valid_score", [None, 0, 100, 79.5])
+def test_diff_accepts_valid_scores(demo_report, valid_score):
+    report = load_report(demo_report)
+    report["overall"]["score"] = valid_score
+    report["runbooks"][0]["score"] = valid_score
+    result = diff_reports(report, report)
+    assert not result.regressed
+    assert result.overall_before == valid_score
+    assert result.overall_after == valid_score

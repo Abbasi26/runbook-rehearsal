@@ -180,7 +180,21 @@ def _changed_findings(previous: dict, current: dict):
 
 
 
+def _validate_score(score: object, location: str) -> None:
+    if score is not None and (
+        isinstance(score, bool)
+        or not isinstance(score, (int, float))
+        or not 0 <= score <= 100
+    ):
+        raise DiffError(f"{location}: score must be a finite number between 0 and 100 or null")
+
+
 def _validate_report(report: dict, label: str) -> None:
+    overall = report.get("overall")
+    if overall is not None:
+        if not isinstance(overall, dict):
+            raise DiffError(f"{label} report overall: expected an object or null")
+        _validate_score(overall.get("score"), f"{label} report overall")
     seen: dict[str, int] = {}
     for index, runbook in enumerate(report.get("runbooks") or [], start=1):
         if not isinstance(runbook, dict):
@@ -192,6 +206,7 @@ def _validate_report(report: dict, label: str) -> None:
             first = seen[runbook_id]
             raise DiffError(f"{label} report runbook {index}: duplicate id (also used by runbook {first})")
         seen[runbook_id] = index
+        _validate_score(runbook.get("score"), f"{label} report runbook {index}")
         findings = runbook.get("findings")
         if findings is None:
             continue
