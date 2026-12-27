@@ -521,3 +521,40 @@ def test_diff_accepts_valid_scores(demo_report, valid_score):
     assert not result.regressed
     assert result.overall_before == valid_score
     assert result.overall_after == valid_score
+
+
+@pytest.mark.parametrize(("field", "value", "message"), [
+    ("status", "FAIL", "status must be pass, warn, fail or skip"),
+    ("status", None, "status must be pass, warn, fail or skip"),
+    ("band", 123, "band must be a known maturity band"),
+    ("band", "unknown", "band must be a known maturity band"),
+])
+def test_diff_and_check_refuse_invalid_report_labels(demo_report, tmp_path, capsys, field, value, message):
+    report = load_report(demo_report)
+    runbook = report["runbooks"][0]
+    target = runbook["findings"][0] if field == "status" else runbook
+    target[field] = value
+    bad = tmp_path / "bad-report.json"
+    bad.write_text(json.dumps(report), encoding="utf-8")
+    out = tmp_path / "reports"
+    for args in (
+        ["diff", str(demo_report), str(bad), "--format", "json", "--fail-on-regression"],
+        ["diff", str(bad), str(demo_report), "--format", "json", "--fail-on-regression"],
+        ["check", str(DEMO_RUNBOOKS), "--offline", "--baseline", str(bad), "--output", str(out),
+         "--fail-on-regression"],
+    ):
+        assert main(args) == 2
+        output = capsys.readouterr()
+        assert output.out == ""
+        assert message in output.err
+        assert str(bad) in output.err
+        assert "Traceback" not in output.err
+        assert not out.exists()
+
+
+def test_diff_accepts_absent_band_and_case_normalized_band(demo_report):
+    report = load_report(demo_report)
+    report["runbooks"][0]["band"] = " USABLE "
+    assert not diff_reports(report, report).regressed
+    report["runbooks"][0].pop("band")
+    assert not diff_reports(report, report).regressed
