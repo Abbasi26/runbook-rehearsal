@@ -39,7 +39,7 @@ def test_reordered_pass_and_removed_failure_are_not_reclassified():
     assert [(change.before, change.after) for change in diff.fixed] == [("fail", None)]
 
 
-@pytest.mark.parametrize("bad_status", [[], {"value": "pass"}, True, 1])
-def test_non_string_status_is_rejected_with_report_context(bad_status):
-    with pytest.raises(DiffError, match="After report runbook 1, finding 1: status must be a string or null"):
+@pytest.mark.parametrize("bad_status", [[], {"value": "pass"}, True, 1, None, "FAIL", "unknown", ""])
+def test_invalid_status_is_rejected_with_report_context(bad_status):
+    with pytest.raises(DiffError, match="After report runbook 1, finding 1: status must be pass, warn, fail or skip"):
         diff_reports(_report(["pass"]), _report([bad_status]))

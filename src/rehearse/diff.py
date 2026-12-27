@@ -9,9 +9,10 @@ from itertools import zip_longest
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from rehearse.scoring import BANDS
+from rehearse.scoring import BANDS, STATUS_VALUE
 
 BAND_ORDER = [name for _, name, _ in reversed(BANDS)]
+FINDING_STATUSES = {*STATUS_VALUE, "skip"}
 # Targets that change on every review are compared per check, not per target.
 TARGETLESS_CHECKS = {"freshness"}
 
@@ -207,6 +208,9 @@ def _validate_report(report: dict, label: str) -> None:
             raise DiffError(f"{label} report runbook {index}: duplicate id (also used by runbook {first})")
         seen[runbook_id] = index
         _validate_score(runbook.get("score"), f"{label} report runbook {index}")
+        band = runbook.get("band")
+        if band is not None and (not isinstance(band, str) or band.strip().lower() not in BAND_ORDER):
+            raise DiffError(f"{label} report runbook {index}: band must be a known maturity band or null")
         findings = runbook.get("findings")
         if findings is None:
             continue
@@ -216,8 +220,10 @@ def _validate_report(report: dict, label: str) -> None:
             if not isinstance(finding, dict):
                 raise DiffError(f"{label} report runbook {index}, finding {position}: expected an object")
             status = finding.get("status")
-            if status is not None and not isinstance(status, str):
-                raise DiffError(f"{label} report runbook {index}, finding {position}: status must be a string or null")
+            if not isinstance(status, str) or status not in FINDING_STATUSES:
+                raise DiffError(
+                    f"{label} report runbook {index}, finding {position}: status must be pass, warn, fail or skip"
+                )
 
 
 def diff_reports(before: dict, after: dict) -> ReportDiff:
