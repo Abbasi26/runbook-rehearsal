@@ -63,6 +63,16 @@ def _construct_mapping(loader: RunbookLoader, node, deep: bool = False):
     mapping: dict = {}
     for key_node, value_node in node.value:
         key = loader.construct_object(key_node, deep=deep)
+        # YAML permits sequence/mapping keys, but Python dictionaries do not.
+        # Report invalid input through the shared YAML error path rather than
+        # leaking TypeError from runbook, config or tabletop commands.
+        try:
+            hash(key)
+        except TypeError as exc:
+            raise yaml.YAMLError(
+                f"unhashable mapping key at line {key_node.start_mark.line + 1}, "
+                f"column {key_node.start_mark.column + 1}"
+            ) from exc
         if key in mapping:
             raise yaml.YAMLError(f"duplicate key: {key}")
         mapping[key] = loader.construct_object(value_node, deep=deep)

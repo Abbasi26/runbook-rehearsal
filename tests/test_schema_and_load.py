@@ -199,3 +199,24 @@ def test_script_language_schema_includes_javascript():
     schema = json.loads(schema_path().read_text(encoding="utf-8"))
     script_languages = schema["$defs"]["asset"]["properties"]["language"]["enum"]
     assert "javascript" in script_languages
+
+
+@pytest.mark.parametrize("key", ["[a, b]", "{a: b}"])
+def test_unhashable_yaml_key_is_refused_by_all_entry_points(tmp_path, capsys, key):
+    malformed = tmp_path / "malformed.yaml"
+    malformed.write_text(f"? {key}\n: value\n", encoding="utf-8")
+    assert main(["validate", str(malformed)]) == 2
+    assert "unhashable mapping key at line 1, column 3" in capsys.readouterr().out
+
+    out = tmp_path / "out"
+    assert main([
+        "check", str(EXAMPLE), "--offline", "--config", str(malformed), "--output", str(out),
+    ]) == 2
+    assert "unhashable mapping key" in capsys.readouterr().err
+    assert not out.exists()
+
+    assert main([
+        "tabletop", str(EXAMPLE), "--answers", str(malformed), "--output", str(out),
+    ]) == 2
+    assert "unhashable mapping key" in capsys.readouterr().err
+    assert not out.exists()
