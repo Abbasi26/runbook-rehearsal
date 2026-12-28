@@ -97,10 +97,11 @@ def run_tabletop(
     started_at = _now()
     if answers is not None:
         _reject_unknown_ids(runbook, answers)
-        name = participant or str(answers.get("participant") or "").strip()
+        file_name = _answer_text(answers.get("participant"), "answers participant")
+        name = participant or file_name.strip()
         if not name:
             raise TabletopError("name the participant with --participant or participant: in the answers file")
-        notes = str(answers.get("notes") or "")
+        notes = _answer_text(answers.get("notes"), "answers notes")
         preconditions = [_precondition_from_answers(item, answers) for item in runbook.preconditions]
         steps = [_step_from_answers(step, answers) for step in runbook.steps]
     else:
@@ -318,6 +319,15 @@ def _assets(step):
         yield step, asset
 
 
+def _answer_text(value: object, context: str, *, required: bool = False) -> str:
+    if value is None and not required:
+        return ""
+    if not isinstance(value, str) or (required and not value.strip()):
+        expected = "a non-empty string" if required else "a string or null"
+        raise TabletopError(f"{context} must be {expected}")
+    return value
+
+
 def _require_known_fields(block: dict, allowed: set[str], context: str) -> None:
     for key in block:
         if key not in allowed:
@@ -351,7 +361,7 @@ def _precondition_from_answers(item, answers: dict) -> PreconditionRecord:
     outcome = block.get("outcome", "skipped")
     if not isinstance(outcome, str) or outcome not in _OUTCOMES:
         raise TabletopError(f"precondition {item.id} outcome must be one of {sorted(_OUTCOMES)}")
-    notes = "no answer supplied" if item.id not in (answers.get("preconditions") or {}) else str(block.get("notes") or "")
+    notes = "no answer supplied" if item.id not in (answers.get("preconditions") or {}) else _answer_text(block.get("notes"), f"precondition {item.id} notes")
     return PreconditionRecord(item.id, item.description, str(outcome), notes)
 
 
@@ -386,15 +396,19 @@ def _step_from_answers(step, answers: dict) -> StepRecord:
         if not isinstance(entry, dict) or "prompt" not in entry:
             raise TabletopError(f"step {step.id} prompts need prompt and response")
         _require_known_fields(entry, {"prompt", "response"}, f"step {step.id} prompt {index}")
-        prompts.append(PromptRecord(str(entry["prompt"]), str(entry.get("response") or "")))
+        context = f"step {step.id} prompt {index}"
+        prompts.append(PromptRecord(
+            _answer_text(entry["prompt"], f"{context} prompt", required=True),
+            _answer_text(entry.get("response"), f"{context} response"),
+        ))
     if not prompts and not missing:
         prompts = [PromptRecord(prompt, "") for prompt in step.prompts]
     return StepRecord(
         step_id=step.id,
         title=step.title,
-        action="" if missing else str(block.get("action") or ""),
+        action="" if missing else _answer_text(block.get("action"), f"step {step.id} action"),
         outcome=str(outcome),
-        notes="no answer supplied" if missing else str(block.get("notes") or ""),
+        notes="no answer supplied" if missing else _answer_text(block.get("notes"), f"step {step.id} notes"),
         discussion_seconds=0.0,
         recorded_seconds=recorded,
         timing_source="participant" if recorded is not None else "unspecified",
