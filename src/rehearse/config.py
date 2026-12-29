@@ -254,13 +254,19 @@ def _apply_offline(config: Config, offline: dict, origin: str) -> None:
         ports = spec.get("ports") or {}
         if not isinstance(ports, dict):
             raise ConfigError(f"{origin}: offline host {host} ports must be a mapping")
+        host_key = host.casefold()
+        if host_key in normalized_hosts:
+            raise ConfigError(f"{origin}: duplicate normalized offline host: {host}")
         clean_ports = {}
         for port, state in ports.items():
             state_name = str(state)
             if state_name not in {"open", "closed"}:
                 raise ConfigError(f"{origin}: port state for {host}:{port} must be open or closed")
-            clean_ports[str(port)] = state_name
-        normalized_hosts[host.casefold()] = {
+            port_key = str(port)
+            if port_key in clean_ports:
+                raise ConfigError(f"{origin}: duplicate normalized offline port: {host}:{port_key}")
+            clean_ports[port_key] = state_name
+        normalized_hosts[host_key] = {
             "addresses": list(addresses),
             "ports": clean_ports,
             "error": spec.get("error"),
@@ -273,7 +279,10 @@ def _apply_offline(config: Config, offline: dict, origin: str) -> None:
         status = spec.get("status")
         if not isinstance(status, int) or not 100 <= status <= 599:
             raise ConfigError(f"{origin}: offline url {url} status must be an integer 100-599")
-        normalized_urls[_url_key(url)] = {"status": status, "reason": spec.get("reason")}
+        url_key = _url_key(url)
+        if url_key in normalized_urls:
+            raise ConfigError(f"{origin}: duplicate normalized offline URL: {url}")
+        normalized_urls[url_key] = {"status": status, "reason": spec.get("reason")}
     config.fixtures = FixtureBook(hosts=normalized_hosts, urls=normalized_urls)
 
 
